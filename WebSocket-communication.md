@@ -6,14 +6,21 @@
 
 ### How unregistered and disabled agents are handled on server?
 
-Server always accepts agent websocket session no matter what agent status is when agent pings server. 
-Server will send reregister message to agent if it found agent was not registered during the process of matching agents with jobs (similar with current behavior). We don't handle it when websocket session is opened, because agent may become unregistered status if user deleted agent from agent list.
-It is more robust way to handle unregistered agents.
-However, we won't do anything to disabled agents.
+1. Server always accepts agent websocket session no matter what agent status is when agent pings server. Hence an unregistered agent will be accepted. This is same logic with RPC version that will accept "getWork" call.
+2. Server will send reregister message to agent if it found agent was not registered during the process of matching agents with jobs (similar with current RPC behavior). We don't handle it when websocket session is opened, because agent may become unregistered status if user deleted agent from agent list. So handle it in one place is robust enough and simpler.
+3. However, we won't do anything to disabled agents.
+4. Do we really need the complicated SSL certificate management we do today?
+  * I try to avoid this discussion by implementing almost exactly same behavior, because of my lag knowledge of these code
 
-### Why Server sends message to Agent in asynchronous mode?
+### Why Server sends message to Agent in asynchronous mode? And how we'll handle asynchronous sending error?
 
-This is designed for speed up all of processing with agent, especially we don't want to block and fail the process of matching agents with jobs. We rely on the way we handle websocket connection and rescheduling hanging jobs to handle sending message IO failures, which may need more test to find out how likely it will happen. The sending message failure will be logged by WebSocket onError method.
+This is designed for speed up all of processing with agent, especially we don't want to block and fail the process of matching agents with jobs. 
+
+We rely on the way we handle websocket connection and rescheduling hanging jobs to handle sending message IO failures, which may need more test to find out how likely it will happen. 
+
+The sending message failure will be logged by WebSocket onError method.
+
+See question of "What we do for handling websocket error?" for more details of why we can ignore asynch sending message failure.
 
 ### When server found an agent lost connection
 
@@ -24,13 +31,26 @@ This may cause server shows agent status "lost contact" temporary if the agent r
 
 * Server(AgentRemoteSocket) will receive connection close event and remove websocket session, then mark agent lost contact
 * ScheduleService#rescheduleHungJobs (about 5 mins) will reschedule job if agent didn't reconnect.
-* Agent reconnect to server building status, and it is still building the original job, if agent didn't restart.
-* If Agent restarted, agent will connect to server with idle status, which will update server side agent status.
+* Agent reconnect to server building status, and it is still building the original job, if agent didn't restart. The running job should be rescheduled by ScheduleService#rescheduleHungJobs
+* If Agent restarted, agent will connect to server with idle status, which will update server side agent status. The running job should be rescheduled when reconnected agent is assigned with a new job.
 
-### What we do for handling websocket error?
+### What we do for handling websocket error on Server?
 
 * log error
-* Not sure what else we can do, seems we should not do anything.
+* Not sure what else we can do, seems we should not do anything. 
+* Here we'll list all possible errors and how we handle it by other part of system:
+   1. send message failed, 2 cases:
+       1. send "cancel", "setCookie": agent pings server periodically, hence these action will be triggered again.
+       2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again during the process.
+       3. send "assignWork": when this message failed, agent status on server is changed to building and agent status on client is still idle. Hence when agent pings server, agent will be updated to idle status, which is similar case with "when agent is restarted (reconnected to server) just after assigned a new work" (see question "What happened when agent lost websocket connection and is building something?" for details).
+
+### What we do for handling websocket error on Client (Agent)?
+
+* We do synch sending message, hence any error when sending message will cause error and stop current thread.
+* It basically should be similar behavior with RPC version
+* log error
+* when ping failed, it's fine to ignore it, because ping itself is a periodical task
+* when reportCurrentStatus, reportCompleted, or reportCompleting failed during running job, it will fail the job running thread and agent will be set to idle status
 
 ### How we convert BuildRepositoryRemote#isIgnored(JobIdentifier jobIdentifier)?
 
