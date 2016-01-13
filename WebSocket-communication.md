@@ -20,7 +20,7 @@ We rely on the way we handle websocket connection and rescheduling hanging jobs 
 
 The sending message failure will be logged by WebSocket onError method.
 
-See question of "What we do for handling websocket error?" for more details of why we can ignore asynch sending message failure.
+See question of ["What we do for handling websocket error?"](#what-we-do-for-handling-websocket-error-on-server) for more details of why we can ignore asynch sending message failure.
 
 ### When server found an agent lost connection
 
@@ -38,11 +38,10 @@ This may cause server shows agent status "lost contact" temporary if the agent r
 
 * log error
 * Not sure what else we can do, seems we should not do anything. 
-* Here we'll list all possible errors and how we handle it by other part of system:
-   1. send message failed, 2 cases:
-       1. send "cancel", "setCookie": agent pings server periodically, hence these action will be triggered again.
-       2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again during the process.
-       3. send "assignWork": when this message failed, agent status on server is changed to building and agent status on client is still idle. Hence when agent pings server, agent will be updated to idle status, which is similar case with "when agent is restarted (reconnected to server) just after assigned a new work" (see question "What happened when agent lost websocket connection and is building something?" for details).
+* Here we'll list all possible errors and how we handle it by other part of system, there are 3 cases:
+   1. send "cancel", "setCookie": agent pings server periodically, hence these action will be triggered again.
+   2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again during the process.
+   3. send "assignWork": when this message failed, agent status on server is changed to building and agent status on client is still idle. Hence when agent pings server, agent will be updated to idle status, which is similar case with "when agent is restarted (reconnected to server) just after assigned a new work" (see question [What happened when agent lost websocket connection and is building something?](#what-happened-when-agent-lost-websocket-connection-and-is-building-something) for details).
 
 ### What we do for handling websocket error on Client (Agent)?
 
