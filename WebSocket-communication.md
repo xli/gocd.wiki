@@ -8,7 +8,7 @@
 
 1. Server always accepts agent websocket session no matter what agent status is when agent pings server. Hence an unregistered agent will be accepted. This is same logic with RPC version that will accept "getWork" call.
 2. Server will send reregister message to agent if it found agent was not registered during the process of matching agents with jobs (similar with current RPC behavior). We don't handle it when websocket session is opened, because agent may become unregistered status if user deleted agent from agent list. So handle it in one place is robust enough and simpler.
-3. However, we won't do anything to disabled agents.
+3. However, we won't do anything to disabled agents. (agent will get NoWork in current RPC version)
 4. Do we really need the complicated SSL certificate management we do today?
   * I try to avoid this discussion by implementing almost exactly same behavior, because of my lag knowledge of these code
 
@@ -40,8 +40,8 @@ We log error and do nothing else. Our other parts of system will handle cases ca
 We'll go through all possible errors and verify it.
 
 * There are 3 cases for sending messages:
-   1. send "cancel", "setCookie": agent pings server periodically, hence these action will be triggered again.
-   2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again during the process.
+   1. send "cancel", "setCookie": these 2 actions are triggered when agent pings server. Agent pings server periodically, hence these action will be triggered again and safe to ignore error.
+   2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again.
    3. send "assignWork": when this message failed, agent status on server is changed to building and agent status on client is still idle. Hence when agent pings server, agent will be updated to idle status, which is similar case with "when agent is restarted (reconnected to server) just after assigned a new work" (see question [What happened when agent lost websocket connection and is building something?](#what-happened-when-agent-lost-websocket-connection-and-is-building-something) for details).
 * Connection idle timeout:
    1. This error will cause connection closed, and mark agent lost contact. And it is same case with Agent stopped if this agent never connected again, or restarted if this agent reconnected later.
@@ -64,6 +64,7 @@ We'll go through all possible errors and verify it.
 * Is ignored will check given job status, if it is canceled or rescheduled then return true.
 * So, new implementation will change to monitor JobRunner isCancelled status.
 * Then server will push Cancel message to agent if job is cancelled or rescheduled.
+* The worst case is agent run job finished because cancel failed or before agent received cancel message, which in theory also happens in RPC mode.
 
 ### Multiple agents at same machine
 
