@@ -36,12 +36,20 @@ This may cause server shows agent status "lost contact" temporary if the agent r
 
 ### What we do for handling websocket error on Server?
 
-* log error
-* Not sure what else we can do, seems we should not do anything. 
-* Here we'll list all possible errors and how we handle it by other part of system, there are 3 cases:
+We log error and do nothing else. Our other parts of system will handle cases caused by these errors.
+We'll go through all possible errors and verify it.
+
+* There are 3 cases for sending messages:
    1. send "cancel", "setCookie": agent pings server periodically, hence these action will be triggered again.
    2. send "reregister": server does match agent with jobs periodically, hence this action will be triggered again during the process.
    3. send "assignWork": when this message failed, agent status on server is changed to building and agent status on client is still idle. Hence when agent pings server, agent will be updated to idle status, which is similar case with "when agent is restarted (reconnected to server) just after assigned a new work" (see question [What happened when agent lost websocket connection and is building something?](#what-happened-when-agent-lost-websocket-connection-and-is-building-something) for details).
+* Connection idle timeout:
+   1. This error will cause connection closed, and mark agent lost contact. And it is same case with Agent stopped if this agent never connected again, or restarted if this agent reconnected later.
+   2. Default connection timeout is 1 minute, and it can be changed by system property "go.websocket.max.idle.time".
+   3. Agent should ping server within 1 minute. It is 10 seconds right now due to RPC getWork periodical interval setting, we can discuss it later to find a better interval.
+* Receive message error: this is agent/client problem, it should not cause any problem as ping failed. And ping is a periodical task, hence it will be recovered if it was temp problem, and it's fine to ignore this error.
+* Decode message error: this is server side bug, or mismatch encoding problem between agent and server. It causes agent is never added into waiting new job list (because ping failed), hence nothing we can do to recover, log error.
+* Process message error: server runtime error, nothing we can do to recover, log error.
 
 ### What we do for handling websocket error on Client (Agent)?
 
